@@ -57,7 +57,10 @@ void analogin_init(analogin_t *obj, PinName pin)
 
     // Configure ADC object structures
     obj->handle.State = HAL_ADC_STATE_RESET;
-    obj->handle.Init.ClockPrescaler        = ADC_CLOCK_ASYNC_DIV2;          // Asynchronous clock mode, input ADC clock
+    /*  KegTracker: synchronous clock (HCLK/2, the same 16 MHz as the old SYSCLK/2), as in all of ST's STM32WB ADC
+        examples. The asynchronous kernel clock (RCC_CCIPR ADCSEL) stopped reaching the ADC on one board (9D03,
+        2026-11-30) through every reset short of a power cycle, leaving calibration stuck; HCLK still worked  */
+    obj->handle.Init.ClockPrescaler        = ADC_CLOCK_SYNC_PCLK_DIV2;
     obj->handle.Init.Resolution            = ADC_RESOLUTION_12B;
     obj->handle.Init.DataAlign             = ADC_DATAALIGN_RIGHT;
     obj->handle.Init.ScanConvMode          = ADC_SCAN_DISABLE;              // Sequencer disabled (ADC conversion on only 1 channel: channel set on rank 1)
@@ -83,9 +86,8 @@ void analogin_init(analogin_t *obj, PinName pin)
     // Enable ADC core clock
     __HAL_RCC_ADC_CLK_ENABLE();
 
-    // Enable ADC conversion clock.
-    // Only necessary with asynchronous clock source
-    __HAL_RCC_ADC_CONFIG(RCC_ADCCLKSOURCE_SYSCLK);
+    // No ADC kernel clock selection (RCC_CCIPR ADCSEL): the synchronous clock doesn't use it, and the write was
+    // made without the RCC hardware semaphore that CPU2 also uses for RCC_CCIPR
 
     if (HAL_ADC_Init(&obj->handle) != HAL_OK) {
         error("ADC initialization failed\r\n");
