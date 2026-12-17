@@ -299,11 +299,6 @@ void i2c_init_internal(i2c_t *obj, const i2c_pinmap_t *pinmap)
         // Configure I2C pins
         obj_s->event_i2cIRQ = I2C1_EV_IRQn;
         obj_s->error_i2cIRQ = I2C1_ER_IRQn;
-
-#if defined(TARGET_STM32WL)
-        /* In Stop2 mode, I2C1 and I2C2 instances are powered down (only I2C3 register content is kept) */
-        sleep_manager_lock_deep_sleep();
-#endif
     }
 #endif
 #if defined I2C2_BASE
@@ -313,11 +308,6 @@ void i2c_init_internal(i2c_t *obj, const i2c_pinmap_t *pinmap)
         __HAL_RCC_I2C2_CLK_ENABLE();
         obj_s->event_i2cIRQ = I2C2_EV_IRQn;
         obj_s->error_i2cIRQ = I2C2_ER_IRQn;
-
-#if defined(TARGET_STM32WL)
-        /* In Stop2 mode, I2C1 and I2C2 instances are powered down (only I2C3 register content is kept) */
-        sleep_manager_lock_deep_sleep();
-#endif
     }
 #endif
 #if defined I2C3_BASE
@@ -442,6 +432,17 @@ static void _i2c_init_direct(i2c_t *obj, const i2c_pinmap_t *pinmap)
 {
     memset(obj, 0, sizeof(*obj));
     i2c_init_internal(obj, pinmap);
+
+#if defined(TARGET_STM32WL)
+    /* In Stop2 mode, I2C1 and I2C2 instances are powered down (only I2C3 register content is kept).
+     * Lock deep sleep once here, on first init only. It used to be in i2c_init_internal(), which is
+     * also called to recover after every NACK/timeout, so each failed transfer leaked a lock and
+     * the device stopped entering Stop2. Same fix as Mbed CE PR #648. Released in i2c_free(). */
+    struct i2c_s *obj_s = I2C_S(obj);
+    if (obj_s->i2c == I2C_1 || obj_s->i2c == I2C_2) {
+        sleep_manager_lock_deep_sleep();
+    }
+#endif
 }
 
 void i2c_init(i2c_t *obj, PinName sda, PinName scl)
